@@ -1,6 +1,7 @@
 const LOCAL_ORIGINS = new Set([
   "http://127.0.0.1:5173",
   "http://localhost:5173",
+  "https://five-second-wikipedia.knt0414knt.chatgpt.site",
 ]);
 
 function allowedOrigins(): Set<string> {
