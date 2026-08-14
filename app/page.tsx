@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   GENRES,
   QUESTION_COUNT,
@@ -12,6 +12,19 @@ import {
   type GenreId,
   type Question,
 } from "./wiki-game";
+import { formatPointDelta } from "./ranking";
+import {
+  getLeaderboard,
+  getPlayerProfile,
+  isRankingConfigured,
+  saveNickname,
+  startRankedSession,
+  submitRankedAnswer,
+  type AnswerSubmission,
+  type LeaderboardResponse,
+  type PlayerProfile,
+  type SeasonSummary,
+} from "./ranking-client";
 
 type Phase =
   | "home"
@@ -20,7 +33,16 @@ type Phase =
   | "timesup"
   | "quiz"
   | "result"
-  | "review";
+  | "review"
+  | "nickname"
+  | "leaderboard";
+
+type RoundMode = "ranked" | "practice";
+
+type QuizQuestion = Omit<Question, "answer"> & {
+  answer?: string;
+  optionIds?: Record<string, string>;
+};
 
 type PrefetchedRound = {
   genreId: GenreId;
@@ -39,7 +61,7 @@ function CheckeredMark({ small = false }: { small?: boolean }) {
 export default function Home() {
   const [phase, setPhase] = useState<Phase>("home");
   const [article, setArticle] = useState<Article | null>(null);
-  const [questions, setQuestions] = useState<Question[]>([]);
+  const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [answers, setAnswers] = useState<AnswerRecord[]>([]);
   const [selectedGenreId, setSelectedGenreId] = useState<GenreId>("random");
   const [roundGenreId, setRoundGenreId] = useState<GenreId>("random");
@@ -51,6 +73,22 @@ export default function Home() {
   const [streak, setStreak] = useState(0);
   const [best, setBest] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [roundMode, setRoundMode] = useState<RoundMode>("practice");
+  const [rankingEnabled] = useState(isRankingConfigured);
+  const [profile, setProfile] = useState<PlayerProfile | null>(null);
+  const [season, setSeason] = useState<SeasonSummary | null>(null);
+  const [rankedSessionId, setRankedSessionId] = useState<string | null>(null);
+  const [remainingQuestions, setRemainingQuestions] = useState<number | null>(null);
+  const [lastPointEvent, setLastPointEvent] = useState<AnswerSubmission | null>(null);
+  const [sessionPointDelta, setSessionPointDelta] = useState(0);
+  const [rankChange, setRankChange] = useState(0);
+  const [rankingNotice, setRankingNotice] = useState<string | null>(null);
+  const [answerSubmitting, setAnswerSubmitting] = useState(false);
+  const [nicknameDraft, setNicknameDraft] = useState("");
+  const [nicknameError, setNicknameError] = useState<string | null>(null);
+  const [pendingGenreId, setPendingGenreId] = useState<GenreId | null>(null);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const prefetched = useRef<PrefetchedRound | null>(null);
   const answerAdvanceTimer = useRef<number | null>(null);
 
@@ -76,6 +114,26 @@ export default function Home() {
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
+  useEffect(() => {
+    if (!rankingEnabled) return;
+    let cancelled = false;
+    void getPlayerProfile()
+      .then((response) => {
+        if (cancelled) return;
+        setProfile(response.profile);
+        setSeason(response.season);
+        if (response.profile) {
+          setStreak(response.profile.currentStreak);
+          setBest(response.profile.bestStreak);
+          setNicknameDraft(response.profile.nickname);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRankingNotice("ランキングサーバーに接続できないため、練習モードで遊べます");
+      });
+    return () => { cancelled = true; };
+  }, [rankingEnabled]);
+
   useEffect(() => () => clearAnswerTimer(), [clearAnswerTimer]);
 
   useEffect(() => {
@@ -96,7 +154,7 @@ export default function Home() {
     return () => window.clearTimeout(timeout);
   }, [phase]);
 
-  const beginRound = useCallback(async (genreId: GenreId) => {
+  const beginRound = useCallback(async (genreId: GenreId, activeProfile = profile) => {
     clearAnswerTimer();
     setPhase("loading");
     setArticle(null);
@@ -108,19 +166,66 @@ export default function Home() {
     setCopied(false);
     setUsedGenreFallback(false);
     setRoundGenreId(genreId);
+    setRankedSessionId(null);
+    setLastPointEvent(null);
+    setSessionPointDelta(0);
+    setRankChange(0);
+    setAnswerSubmitting(false);
+    setRankingNotice(null);
 
+    if (rankingEnabled && activeProfile) {
+      try {
+        const ranked = await startRankedSession(genreId);
+        setProfile(ranked.profile);
+        setSeason(ranked.season);
+        setRemainingQuestions(ranked.remainingQuestions);
+        if (!ranked.practiceMode) {
+          setRoundMode("ranked");
+          setRankedSessionId(ranked.sessionId);
+          setArticle(ranked.article);
+          setQuestions(ranked.questions.map((question) => ({
+            ...question,
+            sourceSentence: "",
+            optionType: question.kind,
+            options: question.options.map(({ text }) => text),
+            optionIds: Object.fromEntries(question.options.map(({ id, text }) => [text, id])),
+          })));
+          setUsedGenreFallback(ranked.usedGenreFallback);
+          setCountdown(5);
+          setPhase("reading");
+          return;
+        }
+        setRankingNotice("本日のランク戦30問を完了しました。ここからは練習モードです");
+      } catch {
+        setRankingNotice("通信に失敗したため、この回は練習モードです");
+      }
+    } else if (!rankingEnabled) {
+      setRankingNotice("ランキング設定前のため、現在は練習モードです");
+    }
+
+    setRoundMode("practice");
     const ready = prefetched.current?.genreId === genreId
       ? await prefetched.current.promise
       : await fetchArticleForGenre(genreId);
     prefetched.current = null;
-
     setArticle(ready.article);
     setQuestions(ready.questions);
     setUsedGenreFallback(ready.usedGenreFallback);
     setCountdown(5);
     setPhase("reading");
     prepareRound(genreId);
-  }, [clearAnswerTimer, prepareRound]);
+  }, [clearAnswerTimer, prepareRound, profile, rankingEnabled]);
+
+  const requestStart = useCallback((genreId: GenreId) => {
+    if (rankingEnabled && !profile) {
+      setPendingGenreId(genreId);
+      setNicknameDraft("");
+      setNicknameError(null);
+      setPhase("nickname");
+      return;
+    }
+    void beginRound(genreId);
+  }, [beginRound, profile, rankingEnabled]);
 
   const goToGenreSelect = useCallback(() => {
     clearAnswerTimer();
@@ -133,14 +238,70 @@ export default function Home() {
     setSelected(null);
     setCopied(false);
     setUsedGenreFallback(false);
+    setRankedSessionId(null);
+    setLastPointEvent(null);
+    setAnswerSubmitting(false);
   }, [clearAnswerTimer]);
 
-  const answerQuestion = (option: string) => {
-    if (selected) return;
+  const advanceAfterAnswer = useCallback(() => {
+    answerAdvanceTimer.current = window.setTimeout(() => {
+      answerAdvanceTimer.current = null;
+      if (questionIndex === questions.length - 1) {
+        setPhase("result");
+      } else {
+        setQuestionIndex((value) => value + 1);
+        setSelected(null);
+        setLastPointEvent(null);
+      }
+    }, 720);
+  }, [questionIndex, questions.length]);
+
+  const answerQuestion = async (option: string) => {
+    if (selected || answerSubmitting) return;
     const currentQuestion = questions[questionIndex];
+    setSelected(option);
+
+    if (roundMode === "ranked") {
+      const optionId = currentQuestion.optionIds?.[option];
+      if (!rankedSessionId || !optionId) return;
+      setAnswerSubmitting(true);
+      try {
+        const result = await submitRankedAnswer(rankedSessionId, questionIndex, optionId);
+        setQuestions((items) => items.map((item, index) => index === questionIndex
+          ? { ...item, answer: result.correctAnswer }
+          : item));
+        setAnswers((history) => [
+          ...history,
+          {
+            questionId: currentQuestion.id,
+            prompt: currentQuestion.prompt,
+            options: currentQuestion.options,
+            selectedAnswer: option,
+            correctAnswer: result.correctAnswer,
+            isCorrect: result.isCorrect,
+          },
+        ]);
+        setScore((value) => value + (result.isCorrect ? 1 : 0));
+        setProfile(result.profile);
+        setSeason(result.season);
+        setStreak(result.profile.currentStreak);
+        setBest(result.profile.bestStreak);
+        setRemainingQuestions(result.remainingQuestions);
+        setLastPointEvent(result);
+        setSessionPointDelta(result.sessionPointDelta);
+        setRankChange(result.rankChange);
+        advanceAfterAnswer();
+      } catch {
+        setSelected(null);
+        setRankingNotice("回答を送信できませんでした。もう一度選んでください");
+      } finally {
+        setAnswerSubmitting(false);
+      }
+      return;
+    }
+
     const correct = option === currentQuestion.answer;
 
-    setSelected(option);
     setAnswers((history) => [
       ...history,
       {
@@ -148,7 +309,7 @@ export default function Home() {
         prompt: currentQuestion.prompt,
         options: currentQuestion.options,
         selectedAnswer: option,
-        correctAnswer: currentQuestion.answer,
+        correctAnswer: currentQuestion.answer ?? "",
         isCorrect: correct,
       },
     ]);
@@ -167,15 +328,40 @@ export default function Home() {
       setStreak(0);
     }
 
-    answerAdvanceTimer.current = window.setTimeout(() => {
-      answerAdvanceTimer.current = null;
-      if (questionIndex === questions.length - 1) {
-        setPhase("result");
-      } else {
-        setQuestionIndex((value) => value + 1);
-        setSelected(null);
-      }
-    }, 720);
+    advanceAfterAnswer();
+  };
+
+  const submitNickname = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setNicknameError(null);
+    try {
+      const response = await saveNickname(nicknameDraft);
+      if (!response.profile) throw new Error("profile");
+      setProfile(response.profile);
+      setSeason(response.season);
+      setStreak(response.profile.currentStreak);
+      setBest(response.profile.bestStreak);
+      const nextGenre = pendingGenreId;
+      setPendingGenreId(null);
+      if (nextGenre) await beginRound(nextGenre, response.profile);
+      else setPhase("home");
+    } catch {
+      setNicknameError("1〜12文字で、使用できる名前を入力してください");
+    }
+  };
+
+  const openLeaderboard = async () => {
+    setPhase("leaderboard");
+    setLeaderboard(null);
+    if (!rankingEnabled) return;
+    setLeaderboardLoading(true);
+    try {
+      setLeaderboard(await getLeaderboard());
+    } catch {
+      setRankingNotice("世界ランキングを読み込めませんでした");
+    } finally {
+      setLeaderboardLoading(false);
+    }
   };
 
   const resultMessage = useMemo(() => {
@@ -187,7 +373,10 @@ export default function Home() {
 
   const shareResult = async () => {
     const genre = getGenre(roundGenreId).label;
-    const text = `5秒Wikipedia｜${score}/${QUESTION_COUNT} 正解｜${streak}問連続正解｜${genre}\n「5秒でどこまで覚えられる？」`;
+    const rankingText = roundMode === "ranked" && season
+      ? `｜${formatPointDelta(sessionPointDelta)}｜世界${season.rank ?? "-"}位`
+      : "｜練習モード";
+    const text = `5秒Wikipedia｜${score}/${QUESTION_COUNT} 正解｜${streak}問連続正解｜${genre}${rankingText}\n「5秒でどこまで覚えられる？」`;
     try {
       if (navigator.share) {
         await navigator.share({ title: "5秒Wikipedia", text, url: window.location.href });
@@ -216,8 +405,19 @@ export default function Home() {
           <span className="wordmark-copy"><b>秒</b>Wikipedia</span>
         </button>
         <div className="stats" aria-label="記録">
-          <span><small>STREAK</small><strong>{streak}</strong></span>
-          <span><small>BEST</small><strong>{best}</strong></span>
+          {profile ? (
+            <>
+              <span><small>PT</small><strong>{profile.totalPoints}</strong></span>
+              <button type="button" onClick={() => void openLeaderboard()}>
+                <small>WORLD</small><strong>{season?.rank ? `${season.rank}位` : "—"}</strong>
+              </button>
+            </>
+          ) : (
+            <>
+              <span><small>STREAK</small><strong>{streak}</strong></span>
+              <span><small>BEST</small><strong>{best}</strong></span>
+            </>
+          )}
         </div>
       </header>
 
@@ -245,10 +445,51 @@ export default function Home() {
             </div>
           </fieldset>
 
-          <button className="primary-button home-start" onClick={() => beginRound(selectedGenreId)}>
+          <button className="primary-button home-start" onClick={() => requestStart(selectedGenreId)}>
             ゲーム開始 <span aria-hidden="true">→</span>
           </button>
-          <p className="tiny-note">アカウント不要・同じジャンルで続けられます</p>
+          <div className="home-ranking-links">
+            <button type="button" onClick={() => void openLeaderboard()}>世界ランキング</button>
+            {profile && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNicknameDraft(profile.nickname);
+                  setPendingGenreId(null);
+                  setNicknameError(null);
+                  setPhase("nickname");
+                }}
+              >名前を変更</button>
+            )}
+          </div>
+          <p className="tiny-note">
+            {profile ? `${profile.nickname} · 本日のランク戦は最大30問` : "匿名・登録不要。名前を決めると世界ランキングに参加できます"}
+          </p>
+          {rankingNotice && <p className="ranking-notice" role="status">{rankingNotice}</p>}
+        </section>
+      )}
+
+      {phase === "nickname" && (
+        <section className="nickname-screen" aria-labelledby="nickname-title">
+          <p className="kicker">PLAYER NAME</p>
+          <h1 id="nickname-title">ランキングで使う名前</h1>
+          <p>個人情報は入力せず、1〜12文字のニックネームにしてください。</p>
+          <form onSubmit={submitNickname}>
+            <label htmlFor="nickname">ニックネーム</label>
+            <input
+              id="nickname"
+              value={nicknameDraft}
+              onChange={(event) => setNicknameDraft(event.target.value)}
+              minLength={1}
+              maxLength={12}
+              autoComplete="off"
+              required
+            />
+            <span>{Array.from(nicknameDraft).length} / 12</span>
+            {nicknameError && <p className="form-error" role="alert">{nicknameError}</p>}
+            <button className="primary-button" type="submit">この名前で始める</button>
+            <button className="text-button" type="button" onClick={goToGenreSelect}>戻る</button>
+          </form>
         </section>
       )}
 
@@ -268,7 +509,10 @@ export default function Home() {
           </div>
           <article className="wiki-article">
             <div className="round-meta">
-              <span>ジャンル：{roundGenre.label}</span>
+              <span>ジャンル：{roundGenre.label} · {roundMode === "ranked" ? "ランク戦" : "練習"}</span>
+              {roundMode === "ranked" && remainingQuestions !== null && (
+                <span>本日あと{remainingQuestions}問</span>
+              )}
               {usedGenreFallback && (
                 <span className="genre-fallback" role="status">
                   ジャンル記事を取得できなかったため、おまかせから出題します
@@ -312,18 +556,21 @@ export default function Home() {
             <div>{Array.from({ length: QUESTION_COUNT }, (_, index) => <i key={index} className={index <= questionIndex ? "active" : ""} />)}</div>
           </div>
           <p className="quiz-genre">ジャンル：{roundGenre.label}</p>
+          <p className={`mode-badge mode-${roundMode}`}>
+            {roundMode === "ranked" ? `RANKED · 本日あと${remainingQuestions ?? "—"}問` : "PRACTICE"}
+          </p>
           <p className="question-type">{question.eyebrow}</p>
           <h2 id="question-title">{question.prompt}</h2>
           <div className="options">
             {question.options.map((option, index) => {
-              const isCorrect = selected !== null && option === question.answer;
-              const isWrong = selected === option && option !== question.answer;
+              const isCorrect = selected !== null && Boolean(question.answer) && option === question.answer;
+              const isWrong = selected === option && Boolean(question.answer) && option !== question.answer;
               return (
                 <button
                   key={option}
                   className={`option ${isCorrect ? "correct" : ""} ${isWrong ? "wrong" : ""}`}
                   onClick={() => answerQuestion(option)}
-                  disabled={selected !== null}
+                  disabled={selected !== null || answerSubmitting}
                 >
                   <span>{String.fromCharCode(65 + index)}</span>
                   <b>{option}</b>
@@ -334,8 +581,12 @@ export default function Home() {
             })}
           </div>
           <p className={`answer-flash ${selected ? "show" : ""}`} aria-live="polite">
-            {selected && (selected === question.answer ? "正解" : "不正解")}
+            {answerSubmitting && "判定中…"}
+            {!answerSubmitting && selected && question.answer && (
+              <>{selected === question.answer ? "正解" : "不正解"}{lastPointEvent ? ` · ${formatPointDelta(lastPointEvent.totalDelta)}` : ""}</>
+            )}
           </p>
+          {rankingNotice && <p className="quiz-notice" role="status">{rankingNotice}</p>}
         </section>
       )}
 
@@ -346,6 +597,16 @@ export default function Home() {
           <div className="score-line"><strong>{score}</strong><span>/ {QUESTION_COUNT}</span></div>
           <h2 id="result-title">{resultMessage}</h2>
           <p className="result-streak">🔥 {streak}問連続正解 <span>BEST {best}</span></p>
+          {roundMode === "ranked" && profile && season ? (
+            <div className="ranking-result" aria-label="ランキング結果">
+              <div><span>獲得PT</span><strong>{formatPointDelta(sessionPointDelta)}</strong></div>
+              <div><span>合計PT</span><strong>{profile.totalPoints} PT</strong></div>
+              <div><span>{season.season} 世界順位</span><strong>{season.rank ? `${season.rank}位` : "—"}</strong></div>
+              <p>{rankChange > 0 ? `${rankChange}ランクアップ` : rankChange < 0 ? `${Math.abs(rankChange)}ランクダウン` : "順位キープ"} · 本日あと{remainingQuestions ?? 0}問</p>
+            </div>
+          ) : (
+            <p className="practice-result">練習モードの結果は世界ランキングに反映されません</p>
+          )}
           <div className="result-divider" />
           <p className="article-was">読んだ記事</p>
           <p className="result-article-title">{article.title}</p>
@@ -358,6 +619,9 @@ export default function Home() {
             </button>
             <button className="text-button" onClick={goToGenreSelect}>
               ジャンルを変える
+            </button>
+            <button className="text-button" onClick={() => void openLeaderboard()}>
+              世界ランキングを見る
             </button>
             <button className="share-button" onClick={shareResult}>
               {copied ? "コピーしました" : "結果をシェア"}
@@ -431,6 +695,66 @@ export default function Home() {
             <button className="secondary-button" onClick={goToGenreSelect}>
               ジャンルを変える
             </button>
+            <button className="text-button" onClick={() => void openLeaderboard()}>
+              世界ランキングを見る
+            </button>
+          </div>
+        </section>
+      )}
+
+      {phase === "leaderboard" && (
+        <section className="leaderboard-screen" aria-labelledby="leaderboard-title">
+          <div className="leaderboard-heading">
+            <p className="kicker">WORLD LEADERBOARD</p>
+            <h1 id="leaderboard-title">世界ランキング</h1>
+            <p>{leaderboard?.season ?? season?.season ?? "今月"} シーズン · 日本時間</p>
+          </div>
+
+          {!rankingEnabled && (
+            <div className="ranking-empty">
+              <h2>ランキングはセットアップ待ちです</h2>
+              <p>Supabaseの公開設定を追加すると、匿名ランク戦が有効になります。ゲームは練習モードで遊べます。</p>
+            </div>
+          )}
+          {leaderboardLoading && <p className="leaderboard-loading" aria-live="polite">ランキングを読み込んでいます…</p>}
+          {rankingEnabled && !leaderboardLoading && leaderboard && (
+            <>
+              {leaderboard.self && (
+                <div className="self-rank">
+                  <span>YOUR RANK</span>
+                  <strong>{leaderboard.self.rank}位</strong>
+                  <b>{leaderboard.self.points} PT</b>
+                </div>
+              )}
+              <div className="leaderboard-table" role="table" aria-label="世界ランキング上位100人">
+                <div className="leaderboard-row leaderboard-labels" role="row">
+                  <span role="columnheader">順位</span><span role="columnheader">名前</span><span role="columnheader">PT</span><span role="columnheader">正解率</span>
+                </div>
+                {leaderboard.entries.map((entry) => (
+                  <div key={entry.userId} className={`leaderboard-row ${entry.isSelf ? "is-self" : ""}`} role="row">
+                    <span role="cell">{entry.rank}</span>
+                    <strong role="cell">{entry.nickname}</strong>
+                    <b role="cell">{entry.points}</b>
+                    <span role="cell">{entry.accuracy}%</span>
+                  </div>
+                ))}
+              </div>
+              {leaderboard.entries.length === 0 && <p className="ranking-empty">まだ記録がありません。最初の挑戦者になろう。</p>}
+            </>
+          )}
+          <div className="leaderboard-actions">
+            <button className="primary-button" onClick={goToGenreSelect}>ゲームに戻る</button>
+            {profile && (
+              <button
+                className="secondary-button"
+                onClick={() => {
+                  setNicknameDraft(profile.nickname);
+                  setPendingGenreId(null);
+                  setNicknameError(null);
+                  setPhase("nickname");
+                }}
+              >名前を変更</button>
+            )}
           </div>
         </section>
       )}

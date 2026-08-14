@@ -1,100 +1,100 @@
-# vinext-starter
+# 5秒Wikipedia
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+日本語Wikipediaの記事を5秒だけ読み、3問のクイズで記憶力を試すゲームです。ジャンル選択、答え合わせ、PT、月間世界ランキングに対応しています。
 
-## Prerequisites
+## ゲームルール
 
-- Node.js `>=22.13.0`
+- 1記事につき3問
+- 正解: `+100 PT`
+- 不正解: `-30 PT`（合計PTは0未満になりません）
+- 3問全問正解: `+100 PT`
+- 5問連続正解ごと: `+50 PT`
+- 日本時間で毎月シーズン更新
+- 毎日最初の30問だけランク戦。以降は練習モード
 
-## Quick Start
+同点時は、PT、正解率、パーフェクト回数、最大連続正解、更新日時の順で順位を決めます。
+
+## 構成
+
+- フロントエンド: vinext / React / TypeScript
+- 記事取得: MediaWiki API
+- 認証: Supabase Authの匿名サインイン
+- API: Supabase Edge Functions
+- 永続化: Supabase Postgres
+- セキュリティ: RLS、サーバー採点、回答の一意制約、5秒経過チェック、レート制限
+
+Supabaseが未設定、または一時的に通信できない場合も、既存ゲームは練習モードで続行します。
+
+## ローカル開発
+
+Node.js 22以降とpnpmを使用します。
 
 ```bash
-npm install
-npm run dev
-npm run build
+pnpm install
+Copy-Item .env.example .env.local
+pnpm dev
 ```
 
-This starter does not use `wrangler.jsonc`.
+`.env.local` にブラウザ公開可能な2項目を設定します。
 
-## Included Shape
-
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
-
-## Workspace Auth Headers
-
-Signed-in visitors receive both `oai-authenticated-user-id` and `oai-authenticated-user-email`. Private Sites require every visitor to sign in; public Sites may also have anonymous visitors, for whom neither header is present.
-
-The user ID is stable for the same user on the same Site and different across Sites. Email and name are intended for display or contact purposes.
-
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
-
-Treat the full name as optional and fall back to email when it is absent:
-
-```tsx
-import { headers } from "next/headers";
-
-export default async function Home() {
-  const requestHeaders = await headers();
-  const userId = requestHeaders.get("oai-authenticated-user-id");
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
-
-  const displayName = fullName ?? email;
-  // ...
-}
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key
 ```
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+`SUPABASE_SERVICE_ROLE_KEY`、DB接続情報、実際の`.env`はコミットしないでください。
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
+## Supabaseセットアップ
 
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
+1. Supabaseプロジェクトを作成します。
+2. AuthenticationのAnonymous Sign-Insを有効にします。
+3. Supabase CLIでプロジェクトをリンクします。
+4. マイグレーションを適用します。
+5. 5つのEdge Functionsをデプロイします。
+6. 公開サイトのoriginをEdge Function secretに設定します。
 
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
+```bash
+supabase link --project-ref YOUR_PROJECT_REF
+supabase db push
+supabase functions deploy player-profile
+supabase functions deploy start-ranked-session
+supabase functions deploy submit-ranked-answer
+supabase functions deploy ranked-result
+supabase functions deploy leaderboard
+supabase secrets set ALLOWED_ORIGINS=https://your-site.example
+```
 
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
+Supabaseが標準で提供する `SUPABASE_URL`、`SUPABASE_ANON_KEY`、`SUPABASE_SERVICE_ROLE_KEY` はEdge Functions内だけで参照します。サービスロールキーをフロントエンドやGitHub Actionsに設定しないでください。
 
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
+## データベース
 
-## Useful Commands
+`supabase/migrations/202608140001_world_ranking.sql` が次を作成します。
 
-- `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
-- `npm run db:generate`: generate Drizzle migrations after schema changes
+- `player_profiles`: 名前、累計PT、連続正解、通算記録
+- `season_scores`: 月間PTと順位用集計
+- `ranked_sessions`: 記事、出題、正解を保持する非公開セッション
+- `ranked_answers`: 回答履歴とPT内訳
 
-## Learn More
+正解は `ranked_sessions.questions` にのみ保存し、RLSと権限剥奪でクライアントから読めないようにしています。採点は `submit_ranked_answer` のトランザクションで行い、`(session_id, question_index)` の一意制約で二重加点を防止します。
 
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+## API
+
+- `player-profile`: プロフィール取得・ニックネーム更新
+- `start-ranked-session`: 記事と正解をサーバーで保存し、正解を除いた3問を返す
+- `submit-ranked-answer`: 1問ずつ採点してPT・連続正解・日次回数を更新
+- `ranked-result`: 完了済みセッションの結果を返す
+- `leaderboard`: 月間上位100人と自分の順位を返す
+
+すべて匿名ユーザーのJWTが必須です。
+
+## 検証
+
+```bash
+pnpm run typecheck
+pnpm run lint
+pnpm run test
+pnpm run build
+pnpm run test:quality-live
+```
+
+Pull Requestでは `.github/workflows/ci.yml` がフロントエンドとEdge Functionsの型検査、lint、test、buildを実行します。CIにSupabaseの秘密鍵は不要です。

@@ -93,7 +93,8 @@ button {
   gap: 10px;
 }
 
-.stats > span {
+.stats > span,
+.stats > button {
   min-width: 70px;
   height: 38px;
   padding: 0 11px;
@@ -104,6 +105,16 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 9px;
+}
+
+.stats > button {
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.stats > button:hover {
+  border-color: var(--blue);
 }
 
 .stats small {
@@ -342,6 +353,109 @@ a:focus-visible {
   margin: 9px 0 0;
   color: var(--muted);
   font-size: 10px;
+}
+
+.home-ranking-links {
+  margin-top: 9px;
+  display: flex;
+  justify-content: center;
+  gap: 15px;
+}
+
+.home-ranking-links button {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ranking-notice,
+.quiz-notice {
+  max-width: 430px;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.nickname-screen,
+.leaderboard-screen {
+  width: min(100%, 760px);
+  height: 100%;
+  margin: 0 auto;
+  padding: clamp(34px, 7vh, 72px) 22px 48px;
+  overflow-y: auto;
+  text-align: center;
+}
+
+.nickname-screen h1,
+.leaderboard-heading h1 {
+  margin: 0;
+  font-family: Georgia, "Yu Mincho", serif;
+  font-size: clamp(35px, 6vw, 52px);
+  letter-spacing: -0.04em;
+}
+
+.nickname-screen > p:not(.kicker),
+.leaderboard-heading > p:not(.kicker) {
+  margin: 12px auto 26px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.nickname-screen form {
+  width: min(100%, 390px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+}
+
+.nickname-screen label {
+  margin-bottom: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.nickname-screen input {
+  width: 100%;
+  height: 54px;
+  padding: 0 14px;
+  border: 1px solid var(--ink);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+}
+
+.nickname-screen form > span {
+  margin: 5px 0 18px;
+  color: var(--muted);
+  font-size: 10px;
+  text-align: right;
+}
+
+.nickname-screen .primary-button {
+  width: 100%;
+}
+
+.nickname-screen .text-button {
+  margin: 8px auto 0;
+}
+
+.form-error {
+  margin: -8px 0 12px;
+  color: var(--danger);
+  font-size: 11px;
+  text-align: center;
 }
 
 .run-route {
@@ -708,6 +822,34 @@ a:focus-visible {
   margin-top: clamp(18px, 4vh, 35px);
 }
 
+.mode-badge {
+  width: fit-content;
+  margin: 7px auto 0;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.mode-ranked {
+  border-color: var(--blue);
+  color: var(--blue-dark);
+  background: var(--blue-pale);
+}
+
+.mode-badge + .question-type {
+  margin-top: clamp(13px, 3vh, 28px);
+}
+
+.quiz-notice {
+  margin-right: auto;
+  margin-left: auto;
+  text-align: center;
+}
+
 .quiz-screen h2 {
   margin: 0 0 clamp(23px, 4vh, 36px);
   font-family: Georgia, "Yu Mincho", serif;
@@ -807,8 +949,10 @@ a:focus-visible {
 }
 
 .result-screen {
+  height: 100%;
   padding-top: 20px;
   padding-bottom: 20px;
+  overflow-y: auto;
 }
 
 .score-line {
@@ -845,6 +989,53 @@ a:focus-visible {
 .result-streak span {
   margin-left: 10px;
   color: var(--muted);
+}
+
+.ranking-result {
+  width: min(100%, 430px);
+  margin-top: 13px;
+  padding: 10px 0 8px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.ranking-result div {
+  padding: 0 8px;
+  border-right: 1px solid var(--soft-line);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ranking-result div:last-of-type {
+  border-right: 0;
+}
+
+.ranking-result span {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.ranking-result strong {
+  font-family: Georgia, serif;
+  font-size: 16px;
+}
+
+.ranking-result > p {
+  grid-column: 1 / -1;
+  margin: 8px 0 0;
+  color: var(--blue-dark);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.practice-result {
+  margin: 11px 0 0;
+  color: var(--muted);
+  font-size: 10px;
 }
 
 .result-divider {
@@ -1117,6 +1308,120 @@ a:focus-visible {
   width: 100%;
 }
 
+.leaderboard-heading {
+  margin-bottom: 22px;
+}
+
+.self-rank {
+  width: min(100%, 440px);
+  margin: 0 auto 16px;
+  padding: 14px 18px;
+  border: 2px solid var(--blue);
+  border-radius: 8px;
+  background: var(--blue-pale);
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: baseline;
+  gap: 12px;
+  text-align: left;
+}
+
+.self-rank span {
+  color: var(--blue-dark);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.self-rank strong {
+  font-family: Georgia, serif;
+  font-size: 26px;
+}
+
+.self-rank b {
+  color: var(--blue-dark);
+  font-size: 13px;
+}
+
+.leaderboard-table {
+  width: min(100%, 620px);
+  margin: 0 auto;
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  background: var(--surface);
+}
+
+.leaderboard-row {
+  min-height: 47px;
+  padding: 0 13px;
+  border-bottom: 1px solid var(--soft-line);
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 82px 70px;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  font-size: 12px;
+}
+
+.leaderboard-row:last-child {
+  border-bottom: 0;
+}
+
+.leaderboard-labels {
+  min-height: 34px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.leaderboard-row.is-self {
+  background: var(--blue-pale);
+  color: var(--blue-dark);
+}
+
+.leaderboard-row > :nth-child(1),
+.leaderboard-row > :nth-child(3),
+.leaderboard-row > :nth-child(4) {
+  text-align: right;
+}
+
+.ranking-empty,
+.leaderboard-loading {
+  width: min(100%, 520px);
+  margin: 32px auto;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.ranking-empty h2 {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-family: Georgia, "Yu Mincho", serif;
+}
+
+.ranking-empty p {
+  margin: 0;
+}
+
+.leaderboard-actions {
+  width: min(100%, 278px);
+  margin: 22px auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.leaderboard-actions .primary-button,
+.leaderboard-actions .secondary-button {
+  width: 100%;
+}
+
 @media (max-width: 680px) {
   .game-shell {
     grid-template-rows: 58px minmax(0, 1fr) 38px;
@@ -1138,7 +1443,8 @@ a:focus-visible {
     gap: 5px;
   }
 
-  .stats > span {
+  .stats > span,
+  .stats > button {
     min-width: 49px;
     height: 32px;
     padding: 0 7px;
@@ -1146,21 +1452,13 @@ a:focus-visible {
   }
 
   .stats small {
-    display: none;
+    display: block;
+    font-size: 7px;
   }
 
   .stats strong {
     font-size: 17px;
   }
-
-  .stats > span::before {
-    color: var(--muted);
-    font-size: 8px;
-    font-weight: 700;
-  }
-
-  .stats > span:first-child::before { content: "連続"; }
-  .stats > span:last-child::before { content: "BEST"; }
 
   .home-screen {
     padding: 16px 16px 18px;
@@ -1193,6 +1491,33 @@ a:focus-visible {
     min-height: 44px;
     padding-inline: 8px;
     font-size: 12px;
+  }
+
+  .nickname-screen,
+  .leaderboard-screen {
+    padding: 28px 15px 40px;
+  }
+
+  .leaderboard-row {
+    grid-template-columns: 36px minmax(0, 1fr) 62px 57px;
+    padding: 0 8px;
+    gap: 5px;
+    font-size: 11px;
+  }
+
+  .ranking-result {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .ranking-result div:nth-of-type(2) {
+    border-right: 0;
+  }
+
+  .ranking-result div:nth-of-type(3) {
+    grid-column: 1 / -1;
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1px solid var(--soft-line);
   }
 
   .run-route {
