@@ -38,6 +38,13 @@ Deno.serve(async (request) => {
     if (profileError) throw profileError;
     if (!profile) throw new Error("NICKNAME_REQUIRED");
 
+    // Reserve the attempt before the external Wikipedia request. This keeps a
+    // single anonymous account from using article generation as an open proxy.
+    const { error: reservationError } = await admin.rpc("reserve_ranked_start", {
+      p_user_id: user.id,
+    });
+    if (reservationError) throw reservationError;
+
     const ready = await fetchArticleForGenre(genreId);
     const questions = serverQuestions(ready.questions);
     if (questions.some(({ correctOptionId }) => !correctOptionId)) throw new Error("INVALID_SESSION_PAYLOAD");

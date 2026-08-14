@@ -4,6 +4,8 @@ const LOCAL_ORIGINS = new Set([
   "https://five-second-wikipedia.knt0414knt.chatgpt.site",
 ]);
 
+const MAX_BODY_BYTES = 16_384;
+
 function allowedOrigins(): Set<string> {
   const configured = (Deno.env.get("ALLOWED_ORIGINS") ?? "")
     .split(",")
@@ -21,11 +23,20 @@ function corsHeaders(request: Request): HeadersInit {
     "access-control-allow-methods": "POST, OPTIONS",
     "access-control-max-age": "86400",
     "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
     "vary": "Origin",
   };
 }
 
 export function preflight(request: Request): Response | null {
+  const origin = request.headers.get("origin");
+  if (origin && !allowedOrigins().has(origin)) {
+    return new Response(JSON.stringify({ error: "ORIGIN_NOT_ALLOWED" }), {
+      status: 403,
+      headers: corsHeaders(request),
+    });
+  }
   return request.method === "OPTIONS"
     ? new Response(null, { status: 204, headers: corsHeaders(request) })
     : null;
@@ -60,7 +71,19 @@ export function apiError(request: Request, error: unknown): Response {
 
 export async function body(request: Request): Promise<Record<string, unknown>> {
   if (request.method !== "POST") throw new Error("INVALID_REQUEST");
-  const value = await request.json().catch(() => null);
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > MAX_BODY_BYTES)) {
+    throw new Error("INVALID_REQUEST");
+  }
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) throw new Error("INVALID_REQUEST");
+  const value = (() => {
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch {
+      return null;
+    }
+  })();
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("INVALID_REQUEST");
   return value as Record<string, unknown>;
 }

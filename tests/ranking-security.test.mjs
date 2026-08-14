@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const migrationUrl = new URL("../supabase/migrations/202608140001_world_ranking.sql", import.meta.url);
+const publicLaunchMigrationUrl = new URL("../supabase/migrations/20260814143951_public_launch_security.sql", import.meta.url);
 
 test("migration enforces daily limits, five-second reading, and idempotency", async () => {
   const sql = await readFile(migrationUrl, "utf8");
@@ -39,4 +40,30 @@ test("only browser-safe variables are documented in the public env example", asy
   assert.match(env, /NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
   assert.doesNotMatch(env, /SERVICE_ROLE_KEY\s*=/);
   assert.doesNotMatch(env, /postgres(?:ql)?:\/\//i);
+});
+
+test("public launch adds pre-fetch rate limits and removes direct profile reads", async () => {
+  const sql = await readFile(publicLaunchMigrationUrl, "utf8");
+  const startFunction = await readFile(new URL("../supabase/functions/start-ranked-session/index.ts", import.meta.url), "utf8");
+
+  assert.match(sql, /create table private\.ranked_start_attempts/i);
+  assert.match(sql, /pg_advisory_xact_lock/i);
+  assert.match(sql, /v_recent_attempts >= 4/i);
+  assert.match(sql, /v_daily_attempts >= 12/i);
+  assert.match(sql, /grant execute on function public\.reserve_ranked_start\(uuid\) to service_role/i);
+  assert.match(sql, /drop policy if exists "players can read their own profile"/i);
+  assert.match(sql, /revoke all on public\.player_profiles from anon, authenticated/i);
+  assert.match(startFunction, /reserve_ranked_start[\s\S]+fetchArticleForGenre/i);
+});
+
+test("public endpoints cap request bodies, reject foreign origins, and set browser protections", async () => {
+  const http = await readFile(new URL("../supabase/functions/_shared/http.ts", import.meta.url), "utf8");
+  const worker = await readFile(new URL("../worker/index.ts", import.meta.url), "utf8");
+
+  assert.match(http, /MAX_BODY_BYTES = 16_384/);
+  assert.match(http, /ORIGIN_NOT_ALLOWED/);
+  assert.match(http, /cache-control/);
+  assert.match(worker, /content-security-policy/);
+  assert.match(worker, /frame-ancestors 'none'/);
+  assert.match(worker, /strict-transport-security/);
 });
