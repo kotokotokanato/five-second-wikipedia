@@ -93,7 +93,7 @@ test("filters unsuitable Wikipedia pages", () => {
   );
 });
 
-test("always generates three four-choice questions", () => {
+test("always generates five increasingly difficult four-choice questions", () => {
   const extract =
     "テスト記事は、科学技術と自然現象について説明する百科事典の記事である。".repeat(12);
   const questions = makeQuestions({
@@ -103,13 +103,37 @@ test("always generates three four-choice questions", () => {
     url: "https://ja.wikipedia.org/wiki/test",
   });
 
-  assert.equal(questions.length, 3);
-  assert.deepEqual(questions.map((question) => question.id), ["title", "keyword", "lead"]);
+  assert.equal(questions.length, 5);
+  assert.deepEqual(questions.map((question) => question.id), [
+    "subject",
+    "detail",
+    "fact",
+    "first",
+    "last",
+  ]);
   for (const question of questions) {
     assert.equal(question.options.length, 4);
     assert.equal(new Set(question.options).size, 4);
     assert.ok(question.options.includes(question.answer));
   }
+  assert.match(questions[3].prompt, /最初/);
+  assert.match(questions[4].prompt, /最も後/);
+});
+
+test("turns remembered numbers into close distractors", () => {
+  const extract =
+    "観測計画は2024年に始まり、複数の地域で同じ方法が使われた。研究者は結果を比較し、翌年に報告をまとめた。".repeat(8);
+  const questions = makeQuestions({
+    title: "観測計画",
+    extract,
+    intro: extract,
+    url: "https://ja.wikipedia.org/wiki/test-number",
+  });
+  const detail = questions.find((question) => question.id === "detail");
+  assert.equal(detail?.answer, "2024年");
+  assert.equal(detail?.options.length, 4);
+  assert.ok(detail?.options.some((option) => option === "2023年"));
+  assert.ok(detail?.options.some((option) => option === "2025年"));
 });
 
 test("uses category members for a selected genre", async () => {
@@ -162,13 +186,13 @@ test("falls back to random without unbounded retries", async () => {
   assert.equal(result.usedGenreFallback, true);
   assert.ok(result.article.title.length > 0);
   assert.ok(result.article.extract.length >= 200);
-  assert.equal(makeQuestions(result.article).length, 3);
+  assert.equal(makeQuestions(result.article).length, 5);
   assert.ok(calls <= 5);
 });
 
 test("guards review content until all answers exist", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /phase === "review" && article && answers\.length === 3/);
+  assert.match(page, /phase === "review" && article && answers\.length === QUESTION_COUNT/);
   assert.match(page, /setAnswers\(\(history\) =>/);
   assert.match(page, /selectedAnswer: option/);
   assert.match(page, /correctAnswer: currentQuestion\.answer/);

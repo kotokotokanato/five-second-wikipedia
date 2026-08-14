@@ -23,7 +23,7 @@ export type Article = {
 };
 
 export type Question = {
-  id: "title" | "keyword" | "lead";
+  id: "subject" | "detail" | "fact" | "first" | "last";
   prompt: string;
   options: string[];
   answer: string;
@@ -54,6 +54,8 @@ export const GENRES: GenreConfig[] = [
   { id: "culture", label: "文化・芸術", categories: ["文化", "芸術"] },
   { id: "sports", label: "スポーツ", categories: ["スポーツ", "球技"] },
 ];
+
+export const QUESTION_COUNT = 5;
 
 const FALLBACK_ARTICLES: Article[] = [
   {
@@ -136,11 +138,19 @@ const WORD_DECOYS = [
   "温泉",
 ];
 
-const LEAD_DECOYS = [
+const SENTENCE_DECOYS = [
   "日本各地に残る伝統行事の一つで、毎年春に行われる。",
   "十九世紀にヨーロッパで考案され、その後世界へ広まった。",
   "太平洋の深海に生息する生物で、夜間に海面近くへ移動する。",
   "複数の部品から構成され、主に計測のために用いられる装置である。",
+];
+
+const NUMBER_DECOYS = [
+  "十七世紀",
+  "二〇〇一年",
+  "三千メートル",
+  "十二回",
+  "百種類",
 ];
 
 const API_ENDPOINT = "https://ja.wikipedia.org/w/api.php";
@@ -222,7 +232,7 @@ function toArticle(page: WikiPage): Article {
   };
 }
 
-function pickKeyword(article: Article): string {
+function pickKeywords(article: Article): string[] {
   const stopWords = new Set([
     "こと", "もの", "ため", "日本", "現在", "地域", "一つ", "多く", "など",
     "知られ", "呼ばれ", "行われ", "記述", "登場", "初出", "特徴", "使用",
@@ -237,7 +247,49 @@ function pickKeyword(article: Article): string {
       word.length >= 3 &&
       word.length <= 12,
   );
-  return [...new Set(usable)][0] || article.title;
+  return [...new Set(usable)];
+}
+
+function splitSentences(text: string): string[] {
+  return (text.match(/[^。！？]+[。！？]?/g) ?? [])
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length >= 16)
+    .map((sentence) => /[。！？]$/.test(sentence) ? sentence : `${sentence}。`);
+}
+
+function shortenSentence(sentence: string, maxLength = 68): string {
+  if (sentence.length <= maxLength) return sentence;
+  return `${sentence.slice(0, maxLength - 1).replace(/[、。]$/, "")}…`;
+}
+
+function fourOptions(answer: string, candidates: string[]): string[] {
+  const unique = [...new Set(candidates)].filter((candidate) => candidate !== answer);
+  return shuffle([answer, ...unique.slice(0, 3)]);
+}
+
+function numberDetail(text: string): { answer: string; options: string[] } | null {
+  const match = text.match(/[0-9０-９]{1,4}(?:年|世紀|メートル|キロメートル|人|種類|種|回|個|つ|％|%)/);
+  if (!match) return null;
+
+  const answer = match[0];
+  const digitText = answer.match(/[0-9０-９]+/)?.[0];
+  if (!digitText) return null;
+  const normalizedDigits = digitText.replace(/[０-９]/g, (digit) =>
+    String(digit.charCodeAt(0) - 0xfee0),
+  );
+  const value = Number(normalizedDigits);
+  if (!Number.isFinite(value)) return null;
+  const suffix = answer.slice(digitText.length);
+  const nearby = [
+    Math.max(1, value - 1),
+    value + 1,
+    value + (value >= 100 ? 10 : 2),
+  ].map((next) => `${next}${suffix}`);
+
+  return {
+    answer,
+    options: fourOptions(answer, [...nearby, ...NUMBER_DECOYS]),
+  };
 }
 
 export function makeQuestions(article: Article): Question[] {
@@ -246,41 +298,67 @@ export function makeQuestions(article: Article): Question[] {
       (title) => title !== article.title,
     ),
   );
-  const keyword = pickKeyword(article);
+  const keywords = pickKeywords(article);
+  const keyword = keywords[Math.min(2, keywords.length - 1)] || article.title;
   const wordPool = shuffle(
     WORD_DECOYS.filter((word) => !article.extract.includes(word)),
   );
-  const firstSentence = `${article.extract.split("。")[0].slice(0, 70)}。`;
-  const leads = shuffle(
-    [
-      ...FALLBACK_ARTICLES.map(
-        (item) => `${item.extract.split("。")[0].slice(0, 70)}。`,
-      ),
-      ...LEAD_DECOYS,
-    ].filter((lead) => lead !== firstSentence),
+  const sentences = splitSentences(article.extract);
+  const sentenceDecoys = [
+    ...FALLBACK_ARTICLES.map((item) => shortenSentence(splitSentences(item.extract)[0] ?? item.extract)),
+    ...SENTENCE_DECOYS,
+  ];
+  const firstSentence = shortenSentence(sentences[0] ?? article.extract);
+  const middleSentence = shortenSentence(
+    sentences[Math.min(Math.max(1, Math.floor(sentences.length / 2)), sentences.length - 1)] ??
+      sentences[0] ??
+      article.extract,
   );
+  const lastSentence = shortenSentence(sentences.at(-1) ?? article.extract);
+  const articleSentenceOptions = sentences.map((sentence) => shortenSentence(sentence));
+  const detail = numberDetail(article.extract);
 
   return [
     {
-      id: "title",
-      eyebrow: "タイトル",
-      prompt: "さっきの記事のタイトルは？",
+      id: "subject",
+      eyebrow: "主題",
+      prompt: "記事の主題として最も近いものは？",
       answer: article.title,
       options: shuffle([article.title, ...titlePool.slice(0, 3)]),
     },
     {
-      id: "keyword",
-      eyebrow: "キーワード",
-      prompt: "本文に登場した言葉はどれ？",
-      answer: keyword,
-      options: shuffle([keyword, ...wordPool.slice(0, 3)]),
+      id: "detail",
+      eyebrow: detail ? "数字・年代" : "用語",
+      prompt: detail ? "本文に登場した数字・年代はどれ？" : "本文に登場した語句はどれ？",
+      answer: detail?.answer ?? keyword,
+      options: detail?.options ?? fourOptions(keyword, wordPool),
     },
     {
-      id: "lead",
-      eyebrow: "書き出し",
-      prompt: "記事の書き出しに近いものは？",
+      id: "fact",
+      eyebrow: "内容",
+      prompt: "本文で説明されていた内容はどれ？",
+      answer: middleSentence,
+      options: fourOptions(middleSentence, sentenceDecoys),
+    },
+    {
+      id: "first",
+      eyebrow: "順序",
+      prompt: "本文で最初に触れられていた内容はどれ？",
       answer: firstSentence,
-      options: shuffle([firstSentence, ...leads.slice(0, 3)]),
+      options: fourOptions(firstSentence, [
+        ...articleSentenceOptions.slice(1),
+        ...sentenceDecoys,
+      ]),
+    },
+    {
+      id: "last",
+      eyebrow: "順序",
+      prompt: "本文で最も後に触れられていた内容はどれ？",
+      answer: lastSentence,
+      options: fourOptions(lastSentence, [
+        ...articleSentenceOptions.slice(0, -1),
+        ...sentenceDecoys,
+      ]),
     },
   ];
 }

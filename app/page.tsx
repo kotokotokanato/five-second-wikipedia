@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   GENRES,
+  QUESTION_COUNT,
   fetchArticleForGenre,
   getGenre,
   makeQuestions,
@@ -184,15 +185,16 @@ export default function Home() {
   };
 
   const resultMessage = useMemo(() => {
-    if (score === 3) return "完全記憶";
-    if (score === 2) return "かなり覚えてる";
-    if (score === 1) return "うっすら記憶";
+    if (score === QUESTION_COUNT) return "完全記憶";
+    if (score >= 4) return "かなり覚えてる";
+    if (score >= 3) return "記憶は上々";
+    if (score >= 1) return "うっすら記憶";
     return "何の記事だった？";
   }, [score]);
 
   const shareResult = async () => {
     const genre = getGenre(roundGenreId).label;
-    const text = `5秒Wikipedia｜${score}/3 正解｜${streak}問連続正解｜${genre}\n「5秒でどこまで覚えられる？」`;
+    const text = `5秒Wikipedia｜${score}/${QUESTION_COUNT} 正解｜${streak}問連続正解｜${genre}\n「5秒でどこまで覚えられる？」`;
     try {
       if (navigator.share) {
         await navigator.share({ title: "5秒Wikipedia", text, url: window.location.href });
@@ -313,8 +315,8 @@ export default function Home() {
       {phase === "quiz" && question && (
         <section className="quiz-screen" aria-labelledby="question-title">
           <div className="quiz-progress">
-            <span>QUESTION {questionIndex + 1} / 3</span>
-            <div>{[0, 1, 2].map((index) => <i key={index} className={index <= questionIndex ? "active" : ""} />)}</div>
+            <span>QUESTION {questionIndex + 1} / {QUESTION_COUNT}</span>
+            <div>{Array.from({ length: QUESTION_COUNT }, (_, index) => <i key={index} className={index <= questionIndex ? "active" : ""} />)}</div>
           </div>
           <p className="quiz-genre">ジャンル：{roundGenre.label}</p>
           <p className="question-type">{question.eyebrow}</p>
@@ -348,7 +350,7 @@ export default function Home() {
         <section className="result-screen" aria-labelledby="result-title">
           <CheckeredMark small />
           <p className="kicker">FINISH · {roundGenre.label}</p>
-          <div className="score-line"><strong>{score}</strong><span>/ 3</span></div>
+          <div className="score-line"><strong>{score}</strong><span>/ {QUESTION_COUNT}</span></div>
           <h2 id="result-title">{resultMessage}</h2>
           <p className="result-streak">🔥 {streak}問連続正解 <span>BEST {best}</span></p>
           <div className="result-divider" />
@@ -371,7 +373,7 @@ export default function Home() {
         </section>
       )}
 
-      {phase === "review" && article && answers.length === 3 && (
+      {phase === "review" && article && answers.length === QUESTION_COUNT && (
         <section className="review-screen" aria-labelledby="review-title">
           <div className="review-heading">
             <p className="kicker">REVIEW · {roundGenre.label}</p>
@@ -411,7 +413,7 @@ export default function Home() {
           </article>
 
           <section className="answer-review" aria-labelledby="answer-review-title">
-            <h2 id="answer-review-title">3問の回答</h2>
+            <h2 id="answer-review-title">{QUESTION_COUNT}問の回答</h2>
             <div className="answer-list">
               {answers.map((answer, index) => (
                 <article key={answer.questionId} className={answer.isCorrect ? "is-correct" : "is-wrong"}>

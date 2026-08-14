@@ -1284,6 +1284,10 @@ a:focus-visible {
     padding: 24px 18px 18px;
   }
 
+  .quiz-progress i {
+    width: 28px;
+  }
+
   .question-type {
     margin-top: 30px;
   }
