@@ -136,6 +136,56 @@ button {
   justify-content: flex-start;
 }
 
+.genre-picker {
+  width: min(100%, 390px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.genre-picker legend {
+  width: 100%;
+  margin: 0 0 9px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-align: left;
+}
+
+.genre-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.genre-options button {
+  min-height: 43px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.genre-options button:hover {
+  border-color: var(--ink);
+}
+
+.genre-options button.selected {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+
+.home-start {
+  margin-top: 15px;
+}
+
 .checkered-mark {
   position: relative;
   width: 72px;
@@ -250,6 +300,42 @@ button {
 .primary-button > span {
   font-size: 21px;
   font-weight: 400;
+}
+
+.secondary-button {
+  width: min(100%, 278px);
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--ink);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.secondary-button:hover {
+  background: var(--ink);
+  color: #fff;
+}
+
+.text-button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid rgba(51, 102, 204, 0.35);
+  outline-offset: 3px;
 }
 
 .tiny-note {
@@ -428,6 +514,23 @@ button {
   overflow: hidden;
 }
 
+.round-meta {
+  margin: 0 0 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.genre-fallback {
+  color: var(--danger);
+  font-weight: 600;
+  text-align: right;
+}
+
 .wiki-heading p {
   margin: 0 0 9px;
   color: var(--muted);
@@ -594,6 +697,17 @@ button {
   letter-spacing: 0.14em;
 }
 
+.quiz-genre {
+  margin: 13px 0 0;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.quiz-genre + .question-type {
+  margin-top: clamp(18px, 4vh, 35px);
+}
+
 .quiz-screen h2 {
   margin: 0 0 clamp(23px, 4vh, 36px);
   font-family: Georgia, "Yu Mincho", serif;
@@ -747,6 +861,26 @@ button {
   letter-spacing: 0.12em;
 }
 
+.result-article-title {
+  margin: 0 0 14px;
+  font-family: Georgia, "Yu Mincho", serif;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.result-actions {
+  width: min(100%, 278px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+}
+
+.result-actions .primary-button,
+.result-actions .secondary-button {
+  width: 100%;
+}
+
 .article-link {
   margin-bottom: 18px;
   color: var(--blue);
@@ -770,6 +904,217 @@ button {
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.result-actions .share-button {
+  margin-top: 0;
+}
+
+.phase-review {
+  overflow: hidden;
+}
+
+.review-screen {
+  width: min(100%, 820px);
+  height: 100%;
+  margin: 0 auto;
+  padding: 42px 24px 56px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.review-heading {
+  margin: 0 0 26px;
+  text-align: center;
+}
+
+.review-heading .kicker {
+  margin-bottom: 9px;
+}
+
+.review-heading h1 {
+  margin: 0;
+  font-family: Georgia, "Yu Mincho", serif;
+  font-size: clamp(38px, 6vw, 54px);
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+}
+
+.review-heading > p:last-child {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.review-article {
+  padding: clamp(22px, 4vw, 36px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 3px 0 var(--soft-line);
+}
+
+.review-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.review-title-row span {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.review-title-row h2 {
+  margin: 5px 0 0;
+  font-family: "Yu Mincho", "Hiragino Mincho ProN", Georgia, serif;
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 500;
+}
+
+.review-title-row img {
+  width: min(32%, 190px);
+  max-height: 145px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  object-fit: cover;
+}
+
+.review-copy section {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--soft-line);
+}
+
+.review-copy h3 {
+  margin: 0 0 10px;
+  color: var(--blue-dark);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+}
+
+.review-copy p {
+  margin: 0;
+  font-family: "Yu Mincho", "Hiragino Mincho ProN", Georgia, serif;
+  font-size: 16px;
+  line-height: 1.9;
+}
+
+.review-copy .copy-note {
+  margin: -3px 0 12px;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.source-link {
+  display: inline-block;
+  margin-top: 20px;
+  color: var(--blue);
+  font-weight: 700;
+  font-size: 13px;
+  text-underline-offset: 3px;
+}
+
+.license-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.answer-review {
+  margin-top: 36px;
+}
+
+.answer-review > h2 {
+  margin: 0 0 8px;
+  font-family: Georgia, "Yu Mincho", serif;
+  font-size: 26px;
+}
+
+.answer-list > article {
+  padding: 22px 2px;
+  border-top: 1px solid var(--line);
+}
+
+.answer-list > article:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.answer-title {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.answer-title > span {
+  color: var(--blue);
+  font-family: Georgia, serif;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.answer-title h3 {
+  margin: 0;
+  font-family: Georgia, "Yu Mincho", serif;
+  font-size: 17px;
+}
+
+.answer-list dl {
+  margin: 15px 0 10px 39px;
+}
+
+.answer-list dl > div {
+  display: grid;
+  grid-template-columns: 95px minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 7px;
+}
+
+.answer-list dt {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.answer-list dd {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  font-weight: 700;
+}
+
+.answer-list article > p {
+  margin: 0 0 0 39px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.answer-list .is-correct > p {
+  color: var(--success);
+}
+
+.answer-list .is-wrong > p {
+  color: var(--danger);
+}
+
+.review-actions {
+  width: min(100%, 300px);
+  margin: 34px auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+}
+
+.review-actions .primary-button,
+.review-actions .secondary-button {
+  width: 100%;
 }
 
 @media (max-width: 680px) {
@@ -818,7 +1163,7 @@ button {
   .stats > span:last-child::before { content: "BEST"; }
 
   .home-screen {
-    padding-top: 24px;
+    padding: 16px 16px 18px;
   }
 
   .checkered-mark {
@@ -838,6 +1183,16 @@ button {
   .lead {
     margin: 15px 0 17px;
     line-height: 1.65;
+  }
+
+  .genre-picker {
+    width: min(100%, 360px);
+  }
+
+  .genre-options button {
+    min-height: 44px;
+    padding-inline: 8px;
+    font-size: 12px;
   }
 
   .run-route {
@@ -893,7 +1248,17 @@ button {
 
   .wiki-article {
     max-height: calc(100svh - 162px);
-    padding: 19px 18px;
+    padding: 15px 18px 19px;
+  }
+
+  .round-meta {
+    margin-bottom: 8px;
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .genre-fallback {
+    text-align: left;
   }
 
   .wiki-heading h2 {
@@ -931,6 +1296,53 @@ button {
     min-height: 56px;
   }
 
+  .result-screen {
+    padding: 13px 18px 14px;
+  }
+
+  .result-screen .checkered-mark.small {
+    margin-bottom: 5px;
+  }
+
+  .score-line strong {
+    font-size: 70px;
+  }
+
+  .result-screen h2 {
+    margin: 10px 0 7px;
+  }
+
+  .review-screen {
+    padding: 28px 16px 44px;
+  }
+
+  .review-article {
+    padding: 20px 18px;
+  }
+
+  .review-title-row {
+    gap: 14px;
+  }
+
+  .review-title-row img {
+    width: 32%;
+    max-height: 96px;
+  }
+
+  .review-copy p {
+    font-size: 14px;
+    line-height: 1.85;
+  }
+
+  .answer-list dl,
+  .answer-list article > p {
+    margin-left: 0;
+  }
+
+  .answer-list dl > div {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+
   .footer {
     padding: 0 14px;
     justify-content: center;
@@ -961,6 +1373,15 @@ button {
     line-height: 1.5;
   }
 
+  .genre-options button {
+    min-height: 38px;
+  }
+
+  .home-start {
+    min-height: 45px;
+    margin-top: 11px;
+  }
+
   .run-route {
     margin-top: 17px;
   }
@@ -976,6 +1397,14 @@ button {
   .result-divider {
     height: 14px;
     margin: 8px 0;
+  }
+
+  .result-actions .primary-button {
+    min-height: 44px;
+  }
+
+  .result-actions .secondary-button {
+    min-height: 38px;
   }
 }
 

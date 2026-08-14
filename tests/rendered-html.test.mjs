@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { access, readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const developmentPreviewMeta =
-  /<meta(?=[^>]*\bname=["']codex-preview["'])(?=[^>]*\bcontent=["']development["'])[^>]*>/i;
-const templateRoot = new URL("../", import.meta.url);
-const previewRoot = new URL("../app/_sites-preview/", import.meta.url);
+import {
+  GENRES,
+  fetchArticleForGenre,
+  isValidArticlePage,
+  makeQuestions,
+} from "../app/wiki-game.ts";
 
 async function render() {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -28,64 +30,146 @@ async function render() {
   );
 }
 
-test("server-renders the starter loading skeleton", async () => {
+function jsonResponse(value, status = 200) {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+test("renders the genre picker as the initial screen", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
-  assert.match(html, developmentPreviewMeta);
-  assert.match(html, /<title>Your site is taking shape<\/title>/i);
-  assert.match(html, /Building your site/);
-  assert.match(html, /Your site is taking shape/);
-  assert.match(
-    html,
-    /Your first version will appear here automatically when it’s ready\./,
-  );
-  assert.doesNotMatch(html, /Codex/);
-  assert.match(html, /react-loading-skeleton/);
-  assert.match(html, /role="status"/);
+  assert.match(html, /<title>5秒Wikipedia｜記憶ゲーム<\/title>/);
+  assert.match(html, /ジャンルを選択/);
+  assert.match(html, /おまかせ/);
+  assert.match(html, /aria-pressed="true"/);
+  assert.match(html, /ゲーム開始/);
+  assert.doesNotMatch(html, /<button[^>]*>答え合わせ/);
 });
 
-test("keeps the loading skeleton scoped and disposable", async () => {
-  const [preview, css, page, layout, packageJson, files] = await Promise.all([
-    readFile(new URL("SkeletonPreview.tsx", previewRoot), "utf8"),
-    readFile(new URL("preview.css", previewRoot), "utf8"),
-    readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../package.json", import.meta.url), "utf8"),
-    readdir(previewRoot),
-  ]);
-
-  assert.deepEqual(files.sort(), ["SkeletonPreview.tsx", "preview.css"]);
-  assert.match(preview, /from "react-loading-skeleton"/);
-  assert.match(preview, /baseColor="#eceae7"/);
-  assert.match(preview, /highlightColor="#f9f8f6"/);
-  assert.match(preview, /duration=\{2\.8\}/);
-  assert.match(preview, /sites-skeleton-search-placeholder/);
-  assert.match(packageJson, /"react-loading-skeleton": "3\.5\.0"/);
-
-  const shellIndex = preview.indexOf('className="sites-skeleton-shell"');
-  const statusIndex = preview.indexOf('className="sites-skeleton-status"');
-  assert.ok(shellIndex >= 0 && statusIndex > shellIndex);
-  assert.match(css, /position:\s*fixed/);
-  assert.match(css, /inset:\s*0/);
-  assert.match(css, /opacity:\s*0\.52/);
-  assert.match(css, /prefers-reduced-motion:\s*reduce/);
-  assert.doesNotMatch(css, /#020617|canvas|pets|progress/i);
-  assert.doesNotMatch(
-    preview,
-    /loading-spinner|status-mark|status-progress|canvas|cookie|random/i,
+test("defines all genres in one ordered configuration", () => {
+  assert.deepEqual(
+    GENRES.map(({ id, label }) => ({ id, label })),
+    [
+      { id: "random", label: "おまかせ" },
+      { id: "people", label: "人物" },
+      { id: "history", label: "歴史" },
+      { id: "science", label: "科学・自然" },
+      { id: "living", label: "生き物" },
+      { id: "geography", label: "地理・場所" },
+      { id: "culture", label: "文化・芸術" },
+      { id: "sports", label: "スポーツ" },
+    ],
   );
+  assert.equal(GENRES[0].id, "random");
+  assert.ok(GENRES.slice(1).every((genre) => genre.categories.length >= 2));
+});
 
-  assert.match(page, /export const metadata:\s*Metadata/);
-  assert.match(page, /"codex-preview": "development"/);
-  assert.match(page, /<SkeletonPreview \/>/);
-  assert.match(layout, /title:\s*"Starter Project"/);
-  assert.doesNotMatch(layout, /codex-preview|_sites-preview|themeColor|\bViewport\b/);
-  assert.doesNotMatch(css, /(^|\s)(html|body)\s*\{/m);
-
-  await assert.rejects(
-    access(new URL("public/_sites-preview", templateRoot)),
+test("filters unsuitable Wikipedia pages", () => {
+  const longExtract = "十分な長さを持つ通常の記事本文です。".repeat(30);
+  assert.equal(
+    isValidArticlePage({ title: "通常の記事", extract: longExtract }),
+    true,
   );
+  assert.equal(
+    isValidArticlePage({ title: "短い記事", extract: "短い本文。" }),
+    false,
+  );
+  assert.equal(
+    isValidArticlePage({ title: "作品一覧", extract: longExtract }),
+    false,
+  );
+  assert.equal(
+    isValidArticlePage({
+      title: "同名項目",
+      extract: longExtract,
+      pageprops: { disambiguation: "" },
+    }),
+    false,
+  );
+});
+
+test("always generates three four-choice questions", () => {
+  const extract =
+    "テスト記事は、科学技術と自然現象について説明する百科事典の記事である。".repeat(12);
+  const questions = makeQuestions({
+    title: "テスト記事",
+    extract,
+    intro: extract,
+    url: "https://ja.wikipedia.org/wiki/test",
+  });
+
+  assert.equal(questions.length, 3);
+  assert.deepEqual(questions.map((question) => question.id), ["title", "keyword", "lead"]);
+  for (const question of questions) {
+    assert.equal(question.options.length, 4);
+    assert.equal(new Set(question.options).size, 4);
+    assert.ok(question.options.includes(question.answer));
+  }
+});
+
+test("uses category members for a selected genre", async () => {
+  const calls = [];
+  const extract = "日本の科学に関する十分な長さの記事本文である。".repeat(35);
+  const fetchMock = async (input) => {
+    const url = new URL(input);
+    calls.push(url);
+    if (url.searchParams.get("list") === "categorymembers") {
+      return jsonResponse({
+        query: {
+          categorymembers: [
+            { ns: 0, title: "科学記事" },
+            { ns: 14, title: "Category:自然科学の分野" },
+          ],
+        },
+      });
+    }
+    return jsonResponse({
+      query: {
+        pages: {
+          1: {
+            title: "科学記事",
+            extract,
+            fullurl: "https://ja.wikipedia.org/wiki/test-science",
+          },
+        },
+      },
+    });
+  };
+
+  const result = await fetchArticleForGenre("science", fetchMock);
+  assert.equal(result.usedGenreFallback, false);
+  assert.equal(result.article.title, "科学記事");
+  assert.ok(result.article.extract.length <= 600);
+  assert.ok(result.article.intro.length >= result.article.extract.length);
+  assert.ok(calls.some((url) => url.searchParams.get("list") === "categorymembers"));
+  assert.ok(calls.some((url) => url.searchParams.get("titles")?.includes("科学記事")));
+  assert.ok(calls.length <= 4);
+});
+
+test("falls back to random without unbounded retries", async () => {
+  let calls = 0;
+  const fetchMock = async () => {
+    calls += 1;
+    throw new Error("offline");
+  };
+
+  const result = await fetchArticleForGenre("sports", fetchMock);
+  assert.equal(result.usedGenreFallback, true);
+  assert.ok(result.article.title.length > 0);
+  assert.ok(result.article.extract.length >= 200);
+  assert.equal(makeQuestions(result.article).length, 3);
+  assert.ok(calls <= 5);
+});
+
+test("guards review content until all answers exist", async () => {
+  const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /phase === "review" && article && answers\.length === 3/);
+  assert.match(page, /setAnswers\(\(history\) =>/);
+  assert.match(page, /selectedAnswer: option/);
+  assert.match(page, /correctAnswer: currentQuestion\.answer/);
 });
