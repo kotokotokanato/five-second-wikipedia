@@ -6,7 +6,6 @@ import {
   QUESTION_COUNT,
   fetchArticleForGenre,
   getGenre,
-  makeQuestions,
   type AnswerRecord,
   type Article,
   type ArticleFetchResult,
@@ -77,10 +76,6 @@ export default function Home() {
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
-  useEffect(() => {
-    prepareRound(selectedGenreId);
-  }, [prepareRound, selectedGenreId]);
-
   useEffect(() => () => clearAnswerTimer(), [clearAnswerTimer]);
 
   useEffect(() => {
@@ -120,7 +115,7 @@ export default function Home() {
     prefetched.current = null;
 
     setArticle(ready.article);
-    setQuestions(makeQuestions(ready.article));
+    setQuestions(ready.questions);
     setUsedGenreFallback(ready.usedGenreFallback);
     setCountdown(5);
     setPhase("reading");
@@ -138,8 +133,7 @@ export default function Home() {
     setSelected(null);
     setCopied(false);
     setUsedGenreFallback(false);
-    prepareRound(selectedGenreId);
-  }, [clearAnswerTimer, prepareRound, selectedGenreId]);
+  }, [clearAnswerTimer]);
 
   const answerQuestion = (option: string) => {
     if (selected) return;
@@ -186,8 +180,7 @@ export default function Home() {
 
   const resultMessage = useMemo(() => {
     if (score === QUESTION_COUNT) return "完全記憶";
-    if (score >= 4) return "かなり覚えてる";
-    if (score >= 3) return "記憶は上々";
+    if (score >= 2) return "かなり覚えてる";
     if (score >= 1) return "うっすら記憶";
     return "何の記事だった？";
   }, [score]);
