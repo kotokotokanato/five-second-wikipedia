@@ -103,6 +103,15 @@ function shuffle<T>(items: T[]): T[] {
   return next;
 }
 
+function CheckeredMark({ small = false }: { small?: boolean }) {
+  return (
+    <div className={`checkered-mark ${small ? "small" : ""}`} aria-hidden="true">
+      {Array.from({ length: 16 }, (_, index) => <i key={index} />)}
+      <span />
+    </div>
+  );
+}
+
 function normalizeExtract(text: string): string {
   const clean = text
     .replace(/\[[0-9]+\]/g, "")
@@ -360,37 +369,48 @@ export default function Home() {
       <header className="topbar">
         <button className="wordmark" onClick={() => setPhase("home")} aria-label="タイトル画面へ戻る">
           <span className="wordmark-number">5</span>
-          <span>秒Wikipedia</span>
+          <span className="wordmark-copy"><b>秒</b>Wikipedia</span>
         </button>
         <div className="stats" aria-label="記録">
-          <span>連続 <strong>{streak}</strong></span>
-          <span>BEST <strong>{best}</strong></span>
+          <span><small>STREAK</small><strong>{streak}</strong></span>
+          <span><small>BEST</small><strong>{best}</strong></span>
         </div>
       </header>
 
       {phase === "home" && (
         <section className="home-screen" aria-labelledby="home-title">
-          <p className="kicker">MEMORY GAME × WIKIPEDIA</p>
-          <h1 id="home-title"><span>5</span>秒だけ、<br />世界を読む。</h1>
-          <p className="lead">Wikipediaを5秒だけ見て、覚える。<br />そのあと3つの質問に答える。</p>
+          <CheckeredMark />
+          <p className="kicker">A 5-SECOND MEMORY RUN</p>
+          <h1 id="home-title"><span>5秒</span>Wikipedia</h1>
+          <p className="lead">Wikipediaを5秒で駆け抜けて、<br />記憶だけを頼りにゴールを目指そう。</p>
           <button className="primary-button" onClick={beginRound}>
-            ゲーム開始 <span aria-hidden="true">→</span>
+            走りはじめる <span aria-hidden="true">→</span>
           </button>
-          <p className="tiny-note">5秒後にクイズが始まります</p>
-          <div className="how-it-works" aria-label="遊び方">
-            <span><b>01</b> 読む</span>
-            <i aria-hidden="true" />
-            <span><b>02</b> 思い出す</span>
-            <i aria-hidden="true" />
-            <span><b>03</b> 答える</span>
+          <p className="tiny-note">アカウント不要・すぐ遊べます</p>
+          <div className="run-route" aria-label="遊び方">
+            <div className="route-stop start-stop">
+              <small>START</small>
+              <b>Wikipedia</b>
+              <span>記事を5秒だけ読む</span>
+            </div>
+            <div className="route-path" aria-hidden="true">
+              <i />
+              <strong>5</strong>
+              <i />
+            </div>
+            <div className="route-stop goal-stop">
+              <small>GOAL</small>
+              <b>3 Questions</b>
+              <span>記憶だけで答える</span>
+            </div>
           </div>
         </section>
       )}
 
       {phase === "loading" && (
         <section className="center-screen" aria-live="polite">
-          <div className="loading-mark" aria-hidden="true">W</div>
-          <p className="loading-copy">記事を選んでいます…</p>
+          <CheckeredMark />
+          <p className="loading-copy">スタート地点を選んでいます…</p>
         </section>
       )}
 
@@ -420,7 +440,8 @@ export default function Home() {
 
       {phase === "timesup" && (
         <section className="timesup-screen" aria-live="assertive">
-          <p>TIME UP</p>
+          <CheckeredMark />
+          <p>5-SECOND RUN COMPLETE</p>
           <h2>覚えた？</h2>
         </section>
       )}
@@ -460,7 +481,8 @@ export default function Home() {
 
       {phase === "result" && article && (
         <section className="result-screen" aria-labelledby="result-title">
-          <p className="kicker">RESULT</p>
+          <CheckeredMark small />
+          <p className="kicker">FINISH</p>
           <div className="score-line"><strong>{score}</strong><span>/ 3</span></div>
           <h2 id="result-title">{resultMessage}</h2>
           <p className="result-streak">🔥 {streak}問連続正解 <span>BEST {best}</span></p>
@@ -470,7 +492,7 @@ export default function Home() {
             {article.title} <span>↗</span>
           </a>
           <button className="primary-button" onClick={beginRound}>
-            次の記事 <span aria-hidden="true">→</span>
+            もう一度走る <span aria-hidden="true">→</span>
           </button>
           <button className="share-button" onClick={shareResult}>
             {copied ? "コピーしました" : "結果をシェア"}
